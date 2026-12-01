@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import '../../../core/config/app_mode.dart';
 import '../repository/carousel_repository.dart';
 
 part 'carousel_controller.g.dart';
@@ -27,6 +28,10 @@ class CarouselController extends _$CarouselController {
   }
 
   Future<void> getAllImages({bool isRefreshed = false}) async {
+    if (isDemoMode) {
+      state = [];
+      return;
+    }
     if (!isRefreshed && state.isNotEmpty) return;
     state = await _carouselRepository.getAllImages();
   }

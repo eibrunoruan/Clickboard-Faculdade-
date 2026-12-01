@@ -1,3 +1,7 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fpdart/fpdart.dart';
@@ -9,36 +13,40 @@ import '../../../models/notice_model.dart';
 import '../../../providers/supabase_storage_service.dart';
 import '../../../providers/utils_providers.dart';
 
-/// Ponto unico de criacao do repositorio, no mesmo molde do
-/// `documentRepositoryProvider`: o teste troca o storage por um fake e
-/// exercita publicar e listar sem rede.
-///
-/// Observa o perfil porque e dele que saem departamento e turma. Antes o
-/// `NoticeController` montava o repositorio uma unica vez no `build`, e se o
-/// perfil ainda nao tivesse chegado a pasta ficava errada ate reiniciar o app.
-final noticeRepositoryProvider = Provider((ref) {
-  final usuario = ref.watch(myUserProvider);
+/// Observes the profile because its department and session determine the
+/// notices folder.
+final noticeRepositoryProvider = Provider<NoticeRepository>((ref) {
+  final user = ref.watch(myUserProvider);
   return NoticeRepository(
-    department: usuario?.dept ?? '',
-    session: usuario?.session ?? '',
+    department: user?.dept ?? '',
+    session: user?.session ?? '',
   );
 });
 
 class NoticeRepository {
-  final StorageService _storageService;
+  final StorageService? _storageService;
+  final List<Notice>? _demoNotices;
   final Client _httpClient;
   final String _noticesFolder;
   final String department, session;
+
   NoticeRepository({
     StorageService? storageService,
     Client? httpClient,
     required this.department,
     required this.session,
-  })  : _storageService = storageService ?? SupabaseStorageService(),
+    List<Notice>? demoNotices,
+  })  : _storageService = storageService,
+        _demoNotices = demoNotices,
         _httpClient = httpClient ?? Client(),
         _noticesFolder = '$department/$session/Notice';
 
+  StorageService get _storage => _storageService ?? SupabaseStorageService();
+
   Future<List<Notice>> getAllNotices() async {
+    final demoNotices = _demoNotices;
+    if (demoNotices != null) return List.of(demoNotices);
+
     List<Notice> notices = [];
     notices.addAll(await getFBNotices());
     notices.addAll(await getCollegeNotices());
@@ -49,25 +57,38 @@ class NoticeRepository {
     return notices;
   }
 
-  /// Avisos do mural da turma. Sem `try`: se o storage falhar, a falha sobe
-  /// ate a tela. Antes um `catch (e) {}` devolvia lista vazia e o mural
-  /// mostrava "No Notices" como se nao houvesse aviso nenhum.
+  /// A storage failure is allowed to reach the screen instead of appearing as
+  /// an empty notice board.
   Future<List<Notice>> getFBNotices() async {
     List<Notice> fbNotices = [];
-    final files = await _storageService.list(_noticesFolder);
+    final files = await _storage.list(_noticesFolder);
     for (var file in files) {
       fbNotices.add(Notice(
         name: file.name.split('.pdf')[0],
-        downloadUrl: await _storageService.signedUrl(file.path),
+        downloadUrl: await _storage.signedUrl(file.path),
         timeCreated: file.timeCreated,
+        storagePath: file.path,
       ));
     }
     return fbNotices;
   }
 
-  /// Avisos raspados do site da faculdade de origem do projeto. E fonte
-  /// secundaria: se o site estiver fora, o mural da turma continua de pe. A
-  /// falha agora fica registrada no log em vez de sumir num `catch` vazio.
+  Future<void> deleteNotice(Notice notice) async {
+    final demoNotices = _demoNotices;
+    if (demoNotices != null) {
+      if (!demoNotices.remove(notice)) {
+        throw StateError('Aviso de demonstração não encontrado');
+      }
+      return;
+    }
+
+    final path = notice.storagePath;
+    if (path == null || path.isEmpty) {
+      throw ArgumentError('Este aviso não possui arquivo no Storage');
+    }
+    await _storage.delete(path);
+  }
+
   Future<List<Notice>> getCollegeNotices() async {
     List<Notice> webNotices = [];
     final url = Uri.parse('https://jgec.ac.in/announcement/1');
@@ -87,23 +108,42 @@ class NoticeRepository {
     return webNotices;
   }
 
-  /// Envia o PDF para a pasta de avisos da turma e devolve o aviso pronto
-  /// para entrar no mural, ja com a URL assinada. Erros do storage sobem
-  /// para o controller, que decide a mensagem.
+  /// Publishes a notice and returns the signed URL and storage path for display.
   Future<Notice> publishNotice({
     required String title,
-    required Uint8List pdf,
+    String? content,
+    PlatformFile? file,
+    Uint8List? fileBytes,
+    Uint8List? pdf,
   }) async {
-    final downloadUrl = await _storageService.uploadBytes(
+    final cleanTitle = title.trim();
+    if (cleanTitle.isEmpty) {
+      throw ArgumentError('O título do aviso não pode ser vazio');
+    }
+
+    final fileName = cleanTitle.toLowerCase().endsWith('.pdf')
+        ? cleanTitle
+        : '$cleanTitle.pdf';
+    final bytes = pdf ??
+        fileBytes ??
+        (file != null
+            ? await file.readAsBytes()
+            : Uint8List.fromList(utf8.encode(
+                (content != null && content.trim().isNotEmpty)
+                    ? content.trim()
+                    : cleanTitle,
+              )));
+    final downloadUrl = await _storage.uploadBytes(
       folder: _noticesFolder,
-      fileName: '$title.pdf',
-      bytes: pdf,
+      fileName: fileName,
+      bytes: bytes,
       contentType: 'application/pdf',
     );
     return Notice(
-      name: title,
+      name: cleanTitle,
       downloadUrl: downloadUrl,
       timeCreated: DateTime.now(),
+      storagePath: '$_noticesFolder/$fileName',
     );
   }
 }

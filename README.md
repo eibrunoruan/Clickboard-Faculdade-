@@ -67,6 +67,17 @@ Para rodar sem Firebase, útil apenas para inspecionar telas:
 flutter run --dart-define=USE_FIREBASE=false
 ```
 
+Para demonstrar o mural e a exclusão sem configurar Firebase, Supabase ou
+emulador Android:
+
+```
+flutter run -d chrome --dart-define=DEMO_MODE=true
+```
+
+Esse modo só funciona em builds de debug. Ele abre o mural com avisos fictícios,
+permite simular a exclusão localmente e não altera dados do servidor. O aviso
+externo de exemplo não pode ser excluído.
+
 ## Como testar a permissão na interface
 
 Entre com a conta do aluno e abra a aba de documentos na barra inferior.
