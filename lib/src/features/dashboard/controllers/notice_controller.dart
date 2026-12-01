@@ -5,12 +5,14 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:http/http.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../core/utils/utils.dart';
 import '../../../models/notice_model.dart';
 import '../../../providers/type_defs.dart';
+import '../../../providers/utils_providers.dart';
 import '../repository/notice_repository.dart';
 
 part 'notice_controller.g.dart';
@@ -147,8 +149,6 @@ class NoticeController extends _$NoticeController {
       return right(null);
     } catch (e) {
       return left('Não foi possível retirar o aviso do ar: $e');
-    }
-  }
     }
   }
 
