@@ -4,7 +4,6 @@ import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fpdart/fpdart.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:html/parser.dart';
 import 'package:http/http.dart';
 import 'package:intl/intl.dart';
@@ -124,9 +123,9 @@ class NoticeRepository {
         cleanTitle.toLowerCase().endsWith('.pdf') ? cleanTitle : '$cleanTitle.pdf';
 
     if (file != null) {
-      await _storageService.uploadPlatformFile(_noticesFolder, file);
+      await _storage.uploadPlatformFile(_noticesFolder, file);
     } else if (fileBytes != null) {
-      await _storageService.uploadBytes(
+      await _storage.uploadBytes(
         folder: _noticesFolder,
         fileName: fileName,
         bytes: fileBytes,
@@ -137,7 +136,7 @@ class NoticeRepository {
           ? content.trim()
           : cleanTitle;
       final bytes = Uint8List.fromList(utf8.encode(body));
-      await _storageService.uploadBytes(
+      await _storage.uploadBytes(
         folder: _noticesFolder,
         fileName: fileName,
         bytes: bytes,
