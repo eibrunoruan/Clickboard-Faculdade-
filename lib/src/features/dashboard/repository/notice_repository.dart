@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:html/parser.dart';
@@ -12,6 +13,8 @@ import '../../../models/notice_model.dart';
 import '../../../providers/supabase_storage_service.dart';
 import '../../../providers/utils_providers.dart';
 
+/// Observes the profile because its department and session determine the
+/// notices folder.
 final noticeRepositoryProvider = Provider<NoticeRepository>((ref) {
   final user = ref.watch(myUserProvider);
   return NoticeRepository(
@@ -23,16 +26,19 @@ final noticeRepositoryProvider = Provider<NoticeRepository>((ref) {
 class NoticeRepository {
   final StorageService? _storageService;
   final List<Notice>? _demoNotices;
+  final Client _httpClient;
   final String _noticesFolder;
   final String department, session;
 
   NoticeRepository({
     StorageService? storageService,
+    Client? httpClient,
     required this.department,
     required this.session,
     List<Notice>? demoNotices,
   })  : _storageService = storageService,
         _demoNotices = demoNotices,
+        _httpClient = httpClient ?? Client(),
         _noticesFolder = '$department/$session/Notice';
 
   StorageService get _storage => _storageService ?? SupabaseStorageService();
@@ -51,20 +57,18 @@ class NoticeRepository {
     return notices;
   }
 
+  /// A storage failure is allowed to reach the screen instead of appearing as
+  /// an empty notice board.
   Future<List<Notice>> getFBNotices() async {
     List<Notice> fbNotices = [];
-    try {
-      final files = await _storage.list(_noticesFolder);
-      for (var file in files) {
-        fbNotices.add(Notice(
-          name: file.name.split('.pdf')[0],
-          downloadUrl: await _storage.signedUrl(file.path),
-          timeCreated: file.timeCreated,
-          storagePath: file.path,
-        ));
-      }
-    } catch (e) {
-      // Ignora falha de listagem para manter compatibilidade quando a pasta ainda não existe
+    final files = await _storage.list(_noticesFolder);
+    for (var file in files) {
+      fbNotices.add(Notice(
+        name: file.name.split('.pdf')[0],
+        downloadUrl: await _storage.signedUrl(file.path),
+        timeCreated: file.timeCreated,
+        storagePath: file.path,
+      ));
     }
     return fbNotices;
   }
@@ -89,7 +93,7 @@ class NoticeRepository {
     List<Notice> webNotices = [];
     final url = Uri.parse('https://jgec.ac.in/announcement/1');
     try {
-      final Response response = await get(url);
+      final Response response = await _httpClient.get(url);
       var document = parse(response.body);
       webNotices = document.querySelectorAll('div.notice-info').map((e) {
         return Notice(
@@ -99,49 +103,47 @@ class NoticeRepository {
                 .parse(e.querySelector('span')!.innerHtml.trim()));
       }).toList();
     } catch (e) {
-      // Falha na fonte web legada não deve derrubar os avisos acadêmicos
+      debugPrint('Avisos do site da faculdade indisponiveis: $e');
     }
     return webNotices;
   }
 
-  /// Publica um novo comunicado acadêmico no storage.
-  ///
-  /// Lança exceção caso ocorra falha de rede ou de storage, garantindo
-  /// que a falha não seja engolida silenciosamente.
-  Future<void> publishNotice({
+  /// Publishes a notice and returns the signed URL and storage path for display.
+  Future<Notice> publishNotice({
     required String title,
     String? content,
     PlatformFile? file,
     Uint8List? fileBytes,
+    Uint8List? pdf,
   }) async {
     final cleanTitle = title.trim();
     if (cleanTitle.isEmpty) {
       throw ArgumentError('O título do aviso não pode ser vazio');
     }
 
-    final fileName =
-        cleanTitle.toLowerCase().endsWith('.pdf') ? cleanTitle : '$cleanTitle.pdf';
-
-    if (file != null) {
-      await _storage.uploadPlatformFile(_noticesFolder, file);
-    } else if (fileBytes != null) {
-      await _storage.uploadBytes(
-        folder: _noticesFolder,
-        fileName: fileName,
-        bytes: fileBytes,
-        contentType: 'application/pdf',
-      );
-    } else {
-      final body = content != null && content.trim().isNotEmpty
-          ? content.trim()
-          : cleanTitle;
-      final bytes = Uint8List.fromList(utf8.encode(body));
-      await _storage.uploadBytes(
-        folder: _noticesFolder,
-        fileName: fileName,
-        bytes: bytes,
-        contentType: 'application/pdf',
-      );
-    }
+    final fileName = cleanTitle.toLowerCase().endsWith('.pdf')
+        ? cleanTitle
+        : '$cleanTitle.pdf';
+    final bytes = pdf ??
+        fileBytes ??
+        (file != null
+            ? await file.readAsBytes()
+            : Uint8List.fromList(utf8.encode(
+                (content != null && content.trim().isNotEmpty)
+                    ? content.trim()
+                    : cleanTitle,
+              )));
+    final downloadUrl = await _storage.uploadBytes(
+      folder: _noticesFolder,
+      fileName: fileName,
+      bytes: bytes,
+      contentType: 'application/pdf',
+    );
+    return Notice(
+      name: cleanTitle,
+      downloadUrl: downloadUrl,
+      timeCreated: DateTime.now(),
+      storagePath: '$_noticesFolder/$fileName',
+    );
   }
 }

@@ -4,12 +4,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/config/app_mode.dart';
 import '../../../core/common_widgets/my_app_bar.dart';
+import '../../../core/common_widgets/sliver_error_message.dart';
 import '../../../models/notice_model.dart';
 import '../../../providers/utils_providers.dart';
 import '../controllers/carousel_controller.dart';
 import '../controllers/notice_controller.dart';
+import 'publish_notice_screen.dart';
 import 'widgets/notice_tile.dart';
-import 'widgets/publish_notice_dialog.dart';
 
 class Dashboard extends ConsumerWidget {
   const Dashboard({super.key});
@@ -29,26 +30,19 @@ class Dashboard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     var noticesFuture = ref.watch(noticeFutureProvider());
     var carouselFuture = ref.watch(carouselFutureProvider());
-    // Observa o controller de forma reativa para que novas publicações
-    // ou exclusões apareçam imediatamente na tela.
+    // Watches the controller so newly published notices appear immediately.
     List<Notice> notices = ref.watch(noticeControllerProvider);
     List<Image> carouselImages = ref.read(carouselControllerProvider);
-    final usuario = ref.watch(myUserProvider);
-    final bool canPublish = usuario?.isAdmin ?? false;
-
+    final isAdmin = ref.watch(myUserProvider)?.isAdmin ?? false;
     return Scaffold(
       appBar: myAppBar(context: context, title: 'Clickboard'),
-      floatingActionButton: canPublish
+      floatingActionButton: isAdmin
           ? FloatingActionButton(
               key: const Key('add_notice_fab'),
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                  fullscreenDialog: true,
+                  builder: (_) => const PublishNoticeScreen())),
               tooltip: 'Publicar aviso',
-              onPressed: () {
-                ref.read(noticePublishStateProvider.notifier).setInitial();
-                showDialog(
-                  context: context,
-                  builder: (context) => const PublishNoticeDialog(),
-                );
-              },
               child: const Icon(Icons.add),
             )
           : null,
@@ -127,9 +121,8 @@ class Dashboard extends ConsumerWidget {
                     itemCount: notices.length,
                   );
                 },
-                error: (error, stackTrace) {
-                  return const SliverToBoxAdapter(child: SizedBox());
-                },
+                error: (error, stackTrace) =>
+                    SliverErrorMessage(error: error),
                 loading: () => const SliverToBoxAdapter(
                     child: Center(child: CircularProgressIndicator()))),
           ],

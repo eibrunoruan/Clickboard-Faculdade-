@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
@@ -74,9 +75,7 @@ class NoticeController extends _$NoticeController {
   @visibleForTesting
   set repository(NoticeRepository repo) => _customRepository = repo;
 
-  init() {
-    // Inicialização mantida para compatibilidade
-  }
+  void init() {}
 
   @override
   List<Notice> build() {
@@ -88,7 +87,12 @@ class NoticeController extends _$NoticeController {
     state = await _noticeRepository.getAllNotices();
   }
 
-  /// Publica um comunicado acadêmico e atualiza o estado do fluxo.
+  /// Places a newly published notice at the top without reloading the board.
+  void addPublished(Notice notice) {
+    state = [notice, ...state.where((n) => n.name != notice.name)];
+  }
+
+  /// Publishes an academic notice and updates the legacy publication state.
   FutureEither<void> publishNotice({
     required String title,
     String? content,
@@ -106,14 +110,13 @@ class NoticeController extends _$NoticeController {
     }
 
     try {
-      await _noticeRepository.publishNotice(
+      final notice = await _noticeRepository.publishNotice(
         title: cleanTitle,
         content: content,
         file: file,
         fileBytes: fileBytes,
       );
-
-      await getAllNotices(isRefreshed: true);
+      addPublished(notice);
 
       const successMsg = 'Aviso publicado com sucesso!';
       publishNotifier.setSuccess(successMsg);
