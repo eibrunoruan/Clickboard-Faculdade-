@@ -1,3 +1,8 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:html/parser.dart';
@@ -21,6 +26,7 @@ class NoticeRepository {
   final List<Notice>? _demoNotices;
   final String _noticesFolder;
   final String department, session;
+
   NoticeRepository({
     StorageService? storageService,
     required this.department,
@@ -59,7 +65,7 @@ class NoticeRepository {
         ));
       }
     } catch (e) {
-      //
+      // Ignora falha de listagem para manter compatibilidade quando a pasta ainda não existe
     }
     return fbNotices;
   }
@@ -94,8 +100,49 @@ class NoticeRepository {
                 .parse(e.querySelector('span')!.innerHtml.trim()));
       }).toList();
     } catch (e) {
-      //
+      // Falha na fonte web legada não deve derrubar os avisos acadêmicos
     }
     return webNotices;
+  }
+
+  /// Publica um novo comunicado acadêmico no storage.
+  ///
+  /// Lança exceção caso ocorra falha de rede ou de storage, garantindo
+  /// que a falha não seja engolida silenciosamente.
+  Future<void> publishNotice({
+    required String title,
+    String? content,
+    PlatformFile? file,
+    Uint8List? fileBytes,
+  }) async {
+    final cleanTitle = title.trim();
+    if (cleanTitle.isEmpty) {
+      throw ArgumentError('O título do aviso não pode ser vazio');
+    }
+
+    final fileName =
+        cleanTitle.toLowerCase().endsWith('.pdf') ? cleanTitle : '$cleanTitle.pdf';
+
+    if (file != null) {
+      await _storageService.uploadPlatformFile(_noticesFolder, file);
+    } else if (fileBytes != null) {
+      await _storageService.uploadBytes(
+        folder: _noticesFolder,
+        fileName: fileName,
+        bytes: fileBytes,
+        contentType: 'application/pdf',
+      );
+    } else {
+      final body = content != null && content.trim().isNotEmpty
+          ? content.trim()
+          : cleanTitle;
+      final bytes = Uint8List.fromList(utf8.encode(body));
+      await _storageService.uploadBytes(
+        folder: _noticesFolder,
+        fileName: fileName,
+        bytes: bytes,
+        contentType: 'application/pdf',
+      );
+    }
   }
 }
