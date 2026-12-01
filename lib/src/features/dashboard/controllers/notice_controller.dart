@@ -23,23 +23,41 @@ Future<void> noticeFuture(NoticeFutureRef ref, {bool isRefreshed = false}) {
 
 @Riverpod(keepAlive: true)
 class NoticeController extends _$NoticeController {
-  late NoticeRepository _noticeRepository;
-
-  init() {
-    _noticeRepository = NoticeRepository(
-        department: ref.read(myUserProvider)?.dept ?? '',
-        session: ref.read(myUserProvider)?.session ?? '');
-  }
+  NoticeRepository get _noticeRepository =>
+      ref.read(noticeRepositoryProvider);
 
   @override
   List<Notice> build() {
-    init();
     return [];
   }
 
   Future<void> getAllNotices({bool isRefreshed = false}) async {
     if (!isRefreshed && state.isNotEmpty) return;
     state = await _noticeRepository.getAllNotices();
+  }
+
+  bool canDeleteNotice(Notice notice) {
+    final storagePath = notice.storagePath;
+    return (ref.read(myUserProvider)?.isAdmin ?? false) &&
+        storagePath != null &&
+        storagePath.isNotEmpty;
+  }
+
+  FutureVoid deleteNotice(Notice notice) async {
+    if (!(ref.read(myUserProvider)?.isAdmin ?? false)) {
+      return left('Você não tem permissão para retirar este aviso do ar');
+    }
+    if (notice.storagePath == null || notice.storagePath!.isEmpty) {
+      return left('Este aviso não pode ser removido pelo aplicativo');
+    }
+
+    try {
+      await _noticeRepository.deleteNotice(notice);
+      state = state.where((item) => item != notice).toList();
+      return right(null);
+    } catch (e) {
+      return left('Não foi possível retirar o aviso do ar: $e');
+    }
   }
 
   FutureEither<String> saveNoticeFile(Notice notice) async {

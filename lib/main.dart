@@ -6,6 +6,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' hide User;
 
 import 'src/features/authentication/controllers/authentication_controller.dart';
+import 'src/core/config/app_mode.dart';
+import 'src/features/dashboard/repository/demo_notice_data.dart';
+import 'src/features/dashboard/repository/notice_repository.dart';
 import 'src/models/student_model.dart';
 import 'src/providers/supabase_storage_service.dart';
 import 'src/providers/token_supabase.dart';
@@ -14,26 +17,48 @@ import '/route_generator.dart';
 import 'src/core/utils/theme/theme.dart';
 import 'firebase_options.dart';
 
-const bool useFirebase =
-    bool.fromEnvironment('USE_FIREBASE', defaultValue: true);
-
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  if (useFirebase) {
+  if (firebaseEnabled) {
     await Firebase.initializeApp(
         options: DefaultFirebaseOptions.currentPlatform);
   }
-  await Supabase.initialize(
-    url: supabaseUrl,
-    publishableKey: supabasePublishableKey,
-    // manda o token do Firebase pro Supabase saber quem e o usuario (RLS)
-    accessToken: useFirebase
-        ? () => tokenDoUsuario(FirebaseAuth.instance)
-        : null,
-  );
-  if (useFirebase) {
+  if (!isDemoMode) {
+    await Supabase.initialize(
+      url: supabaseUrl,
+      publishableKey: supabasePublishableKey,
+      // manda o token do Firebase pro Supabase saber quem e o usuario (RLS)
+      accessToken:
+          firebaseEnabled ? () => tokenDoUsuario(FirebaseAuth.instance) : null,
+    );
+  }
+  if (firebaseEnabled) {
     await FirebaseMessagingApi().initNotifications();
   }
+
+  if (isDemoMode) {
+    final container = ProviderContainer(overrides: [
+      noticeRepositoryProvider.overrideWithValue(createDemoNoticeRepository()),
+    ]);
+    container.read(myUserProvider.notifier).update(
+          Student(
+            name: 'Coordenação de demonstração',
+            roll: 'N/A',
+            reg: '',
+            email: 'demo@catolicasc.edu.br',
+            dept: 'DEMO',
+            session: 'DEMO',
+            isAdmin: true,
+            uid: 'demo-coordination',
+          ),
+        );
+    runApp(UncontrolledProviderScope(
+      container: container,
+      child: const MyApp(),
+    ));
+    return;
+  }
+
   runApp(const ProviderScope(child: MyApp()));
 }
 
@@ -56,7 +81,7 @@ class _MyAppState extends ConsumerState<MyApp> {
 
   @override
   Widget build(BuildContext context) {
-    if (useFirebase) {
+    if (firebaseEnabled) {
       FirebaseAuth.instance.authStateChanges().listen((event) {
         if (event != null) {
           getData(event).then((value) {
