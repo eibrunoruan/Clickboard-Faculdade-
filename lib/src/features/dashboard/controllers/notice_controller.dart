@@ -5,7 +5,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:http/http.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
@@ -79,7 +78,6 @@ class NoticeController extends _$NoticeController {
 
   @override
   List<Notice> build() {
-    init();
     return [];
   }
 
@@ -88,8 +86,7 @@ class NoticeController extends _$NoticeController {
     state = await _noticeRepository.getAllNotices();
   }
 
-  /// Publica um comunicado acadêmico gerenciando reativamente os estados
-  /// de Loading, Success e Error, sem engolir exceções.
+  /// Publica um comunicado acadêmico e atualiza o estado do fluxo.
   FutureEither<void> publishNotice({
     required String title,
     String? content,
@@ -114,17 +111,44 @@ class NoticeController extends _$NoticeController {
         fileBytes: fileBytes,
       );
 
-      // Atualiza o mural da Dashboard na hora
       await getAllNotices(isRefreshed: true);
 
       const successMsg = 'Aviso publicado com sucesso!';
       publishNotifier.setSuccess(successMsg);
       return right(null);
-    } catch (e) {
+    } catch (_) {
       const errorMsg =
           'Erro de conexão ao enviar aviso. Verifique sua rede e tente novamente';
       publishNotifier.setError(errorMsg);
       return left(errorMsg);
+    }
+  }
+
+  bool canDeleteNotice(Notice notice) {
+    final storagePath = notice.storagePath;
+    return (ref.read(myUserProvider)?.isAdmin ?? false) &&
+        storagePath != null &&
+        storagePath.isNotEmpty;
+  }
+
+  FutureVoid deleteNotice(Notice notice) async {
+    if (!(ref.read(myUserProvider)?.isAdmin ?? false)) {
+      return left('Você não tem permissão para retirar este aviso do ar');
+    }
+
+    final storagePath = notice.storagePath;
+    if (storagePath == null || storagePath.isEmpty) {
+      return left('Este aviso não pode ser removido pelo aplicativo');
+    }
+
+    try {
+      await _noticeRepository.deleteNotice(notice);
+      state = state.where((item) => item != notice).toList();
+      return right(null);
+    } catch (e) {
+      return left('Não foi possível retirar o aviso do ar: $e');
+    }
+  }
     }
   }
 

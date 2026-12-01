@@ -2,6 +2,7 @@ import 'package:clickboard/src/features/documents/screens/documents.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/config/app_mode.dart';
 import '../../../core/common_widgets/my_bottom_navigation_bar.dart';
 import '../../../providers/utils_providers.dart';
 import '../../dashboard/screens/dashboard.dart';
@@ -19,6 +20,8 @@ class AppScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (isDemoMode) return const Dashboard();
+
     return Scaffold(
       body: mainPageScreens[ref.watch(navigationIndexProvider)],
       bottomNavigationBar: const MyBottomNavigationBar(),

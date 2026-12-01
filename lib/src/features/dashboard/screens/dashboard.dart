@@ -2,6 +2,7 @@ import 'package:carousel_slider/carousel_slider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/config/app_mode.dart';
 import '../../../core/common_widgets/my_app_bar.dart';
 import '../../../models/notice_model.dart';
 import '../../../providers/utils_providers.dart';
@@ -56,6 +57,20 @@ class Dashboard extends ConsumerWidget {
             ref.watch(noticeFutureProvider(isRefreshed: true).future),
         child: CustomScrollView(
           slivers: [
+            if (isDemoMode)
+              SliverToBoxAdapter(
+                child: Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+                  padding: const EdgeInsets.all(12),
+                  color: Colors.amber.shade900,
+                  child: const Text(
+                    'MODO DE DEMONSTRAÇÃO — avisos fictícios; exclusões não '
+                    'afetam o Supabase.',
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              ),
             SliverToBoxAdapter(
               child: Column(
                 children: [

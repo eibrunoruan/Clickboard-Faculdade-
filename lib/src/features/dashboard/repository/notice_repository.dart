@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fpdart/fpdart.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:html/parser.dart';
 import 'package:http/http.dart';
 import 'package:intl/intl.dart';
@@ -21,7 +22,8 @@ final noticeRepositoryProvider = Provider<NoticeRepository>((ref) {
 });
 
 class NoticeRepository {
-  final StorageService _storageService;
+  final StorageService? _storageService;
+  final List<Notice>? _demoNotices;
   final String _noticesFolder;
   final String department, session;
 
@@ -29,10 +31,17 @@ class NoticeRepository {
     StorageService? storageService,
     required this.department,
     required this.session,
-  })  : _storageService = storageService ?? SupabaseStorageService(),
+    List<Notice>? demoNotices,
+  })  : _storageService = storageService,
+        _demoNotices = demoNotices,
         _noticesFolder = '$department/$session/Notice';
 
+  StorageService get _storage => _storageService ?? SupabaseStorageService();
+
   Future<List<Notice>> getAllNotices() async {
+    final demoNotices = _demoNotices;
+    if (demoNotices != null) return List.of(demoNotices);
+
     List<Notice> notices = [];
     notices.addAll(await getFBNotices());
     notices.addAll(await getCollegeNotices());
@@ -46,18 +55,35 @@ class NoticeRepository {
   Future<List<Notice>> getFBNotices() async {
     List<Notice> fbNotices = [];
     try {
-      final files = await _storageService.list(_noticesFolder);
+      final files = await _storage.list(_noticesFolder);
       for (var file in files) {
         fbNotices.add(Notice(
           name: file.name.split('.pdf')[0],
-          downloadUrl: await _storageService.signedUrl(file.path),
+          downloadUrl: await _storage.signedUrl(file.path),
           timeCreated: file.timeCreated,
+          storagePath: file.path,
         ));
       }
     } catch (e) {
       // Ignora falha de listagem para manter compatibilidade quando a pasta ainda não existe
     }
     return fbNotices;
+  }
+
+  Future<void> deleteNotice(Notice notice) async {
+    final demoNotices = _demoNotices;
+    if (demoNotices != null) {
+      if (!demoNotices.remove(notice)) {
+        throw StateError('Aviso de demonstração não encontrado');
+      }
+      return;
+    }
+
+    final path = notice.storagePath;
+    if (path == null || path.isEmpty) {
+      throw ArgumentError('Este aviso não possui arquivo no Storage');
+    }
+    await _storage.delete(path);
   }
 
   Future<List<Notice>> getCollegeNotices() async {

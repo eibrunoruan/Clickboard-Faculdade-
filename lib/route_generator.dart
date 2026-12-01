@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import 'src/core/config/app_mode.dart';
 import '/src/features/authentication/screens/login/login_page.dart';
 import '/src/features/authentication/screens/signup/signup_page.dart';
 import 'src/features/authentication/screens/forgot_password/forgot_password_screen.dart';
@@ -15,9 +16,6 @@ import 'src/features/profile_screen/screens/about_us.dart';
 import 'src/features/profile_screen/screens/my_account.dart';
 part 'route_generator.g.dart';
 
-const bool useFirebase =
-    bool.fromEnvironment('USE_FIREBASE', defaultValue: true);
-
 @riverpod
 GoRouter myGoRouter(MyGoRouterRef ref) {
   return goRouter;
@@ -25,9 +23,14 @@ GoRouter myGoRouter(MyGoRouterRef ref) {
 
 GoRouter goRouter = GoRouter(
   redirect: (context, state) {
-    final User? user = useFirebase ? FirebaseAuth.instance.currentUser : null;
+    if (isDemoMode) {
+      return state.matchedLocation == homeLocation ? null : homeLocation;
+    }
+
+    final User? user =
+        firebaseEnabled ? FirebaseAuth.instance.currentUser : null;
     return resolveRedirect(
-      useFirebase: useFirebase,
+      useFirebase: firebaseEnabled,
       isSignedIn: user != null,
       isEmailVerified: user?.emailVerified ?? false,
       location: state.matchedLocation,
