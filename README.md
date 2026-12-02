@@ -266,3 +266,100 @@ Para a autorização funcionar num projeto novo:
 2. Supabase > SQL Editor: rodar `supabase/storage_policies.sql`.
 3. Supabase > Table Editor > `admins`: inserir o uid do Firebase de cada coordenador.
 4. Firebase: `firebase deploy --only firestore:rules`.
+
+---
+
+# Sprint 3 (N3)
+
+## User Story
+
+### US-03: Publicação transparente e retirada autônoma de avisos
+
+> **Como** Coordenador(a) acadêmico(a) / professor(a) autorizado(a), **quero** publicar comunicados acadêmicos com feedback imediato e poder retirar do ar avisos errados diretamente pelo app, **para que** os alunos recebam informações corretas e eu tenha autonomia total na gestão do mural.
+
+Critérios de aceite:
+
+- **Dado** que o coordenador preenche os dados do aviso e há conexão com a internet, **quando** clica em publicar, **então** o app exibe mensagem de sucesso (`Aviso publicado com sucesso!`), fecha o formulário e o aviso aparece imediatamente no mural da turma.
+- **Dado** que ocorre falha de conexão ou erro no servidor durante o envio, **quando** o coordenador clica em publicar, **então** o app não engole o erro nem congela a tela, exibe alerta explícito com o motivo da falha e mantém os dados digitados para nova tentativa.
+- **Dado** que um aviso incorreto publicado no Storage está visível no mural, **quando** a coordenação clica no ícone de exclusão e confirma no diálogo modal, **então** o aviso é removido do Supabase Storage, desaparece instantaneamente da lista e exibe feedback de sucesso (`Aviso retirado do ar com sucesso`).
+- **Dado** que o diálogo modal de exclusão é aberto, **quando** o usuário clica em cancelar, **então** o aviso permanece intacto no mural.
+
+## Plano do Release
+
+**Objetivo do Release:** Permitir que a coordenação gerencie o ciclo de vida completo dos avisos no mural (publicar com retorno claro e retirar do ar com segurança), mantendo a estabilidade do aplicativo e a proteção contra regressões.
+
+### Escopo do MVP e Priorização (MoSCoW)
+
+| Item | MoSCoW | Justificativa |
+|---|---|---|
+| Publicação de avisos pela coordenação com feedback visual e tratamento de erro (TASK-01) | Must | Resolve diretamente a primeira parte do pedido da cliente: impedir falhas silenciosas ao enviar comunicados |
+| Exclusão/retirada autônoma de avisos pela coordenação com confirmação modal (TASK-02) | Must | Resolve diretamente a segunda parte do pedido da cliente: autonomia para remover avisos errados sem ajuda técnica |
+| Item de reuso com padrão GoF Strategy no repositório de avisos + teste de regressão (TASK-03) | Must | Exigência da N3 para desacoplar o carregamento de avisos do Supabase da fonte web legada (`jgec.ac.in`) |
+| Modo demonstração (`DEMO_MODE=true`) para testes locais do mural e exclusão | Should | Facilita a demonstração e validação da interface sem depender de emulador Android ou configuração externa |
+| Notificações push automáticas para alunos a cada novo aviso | Could | Agrega valor à comunicação, mas não impede o funcionamento síncrono do mural no MVP |
+| Edição de avisos já publicados (conteúdo/anexo) | Won't | Fica para um próximo ciclo, pois a cliente pediu apenas publicar e retirar do ar um aviso que saiu errado |
+
+## Sprint 3
+
+### Sprint Goal
+
+Permitir que a coordenação publique comunicados com feedback visual transparente (sucesso ou erro explícito) e remova avisos de forma autônoma pelo app, mantendo testes automatizados e padrão de reuso GoF.
+
+### Papéis da Equipe
+
+| Papel Scrum | Membro | Responsabilidade |
+|---|---|---|
+| Product Owner (PO) | Guilherme Urizzi | Gestão e priorização do backlog, validação dos critérios de aceite e revisão de PRs |
+| Scrum Master (SM) | Guilherme Worel | Facilitação do Planning Poker, acompanhamento da Definition of Done (DoD), validação do CI e revisão de PRs |
+| Desenvolvedor | Rafael Augusto dos Anjos | TASK-01 — Publicação de avisos com tratamento de erro e feedback visual |
+| Desenvolvedor | Pablo Mikolaiczykai | TASK-02 — Exclusão/retirada autônoma de avisos do ar pela coordenação |
+| Desenvolvedor | Bruno Ruan | TASK-03 — Item de reuso (GoF Strategy) no repositório de avisos com teste de regressão |
+
+### Backlog da Sprint 3 (Planning Poker)
+
+| ID | Item | Responsável | MoSCoW | Pontos (Poker) | Revisores | PR / Status |
+|---|---|---|---|---|---|---|
+| TASK-01 | Publicação de avisos com tratamento de erros e feedback visual transparente | Rafael Augusto dos Anjos | Must | 5 | Guilherme Urizzi (PO), Pablo Mikolaiczykai | [#11](https://github.com/eibrunoruan/Clickboard-Faculdade-/pull/11), [#13](https://github.com/eibrunoruan/Clickboard-Faculdade-/pull/13) (Mergeado na `main`) |
+| TASK-02 | Funcionalidade autônoma de exclusão e retirada de avisos do ar pela coordenação | Pablo Mikolaiczykai | Must | 5 | Guilherme Worel (SM), Bruno Ruan | [#12](https://github.com/eibrunoruan/Clickboard-Faculdade-/pull/12) (Mergeado na `main`) |
+| TASK-03 | Item de reuso GoF (Strategy) no repositório de avisos com teste de regressão prévio | Bruno Ruan | Must | 5 | Guilherme Urizzi (PO), Rafael Augusto dos Anjos | Pendente de implementação/merge na `main` |
+
+*(Total planejado na planilha `Backlog_N3_Clickboard.xlsx`: 15 pontos somados nas 3 tasks de desenvolvimento; total registrado na planilha: 23 pontos.)*
+
+### Definition of Done (DoD)
+
+Uma entrega da Sprint 3 só é considerada pronta quando:
+
+1. Possui testes automatizados cobrindo caminho de sucesso e cenário de erro/cancelamento.
+2. O código segue os padrões do projeto e passa em `flutter analyze` e `flutter test`.
+3. As alterações entram por Pull Request revisado por colegas da equipe.
+4. O comportamento foi validado na interface (incluindo atualização imediata da lista na Dashboard).
+5. Está documentada no README da entrega.
+
+## Item de Reuso
+
+- **Padrão escolhido:** **GoF Strategy**.
+- **Onde foi planejado para aplicação:** Em `lib/src/features/dashboard/repository/notice_repository.dart`, para desacoplar as fontes de avisos do `NoticeRepository` por meio da interface `NoticeSourceStrategy` com duas estratégias concretas (`SupabaseNoticeStrategy` para comunicados oficiais e `WebScrapingNoticeStrategy` para a fonte externa legada `jgec.ac.in`), injetadas via construtor.
+- **Teste que protege:** `test/notice_repository_regression_test.dart` (teste de regressão previsto para garantir `getAllNotices()` antes da refatoração e assegurar que falhas na fonte externa não impeçam o carregamento dos avisos do Supabase).
+- **Status atual na `main`:** Pendente de implementação e merge (`NoticeRepository` ainda chama `getFBNotices()` e `getCollegeNotices()` diretamente).
+
+## Evidências (Prints)
+
+### Votação do Planning Poker
+
+> *(Adicionar aqui o print da sessão de Planning Poker com os votos de todos os integrantes da equipe.)*
+
+### Resultado dos Testes (`flutter test`)
+
+Execução atual na branch `main`: `93` testes passando e `14` pulados (testes de integração com Supabase que dependem de `SUPABASE_INTEGRATION=1`).
+
+> *(Adicionar aqui o print do terminal mostrando `flutter test` passando.)*
+
+## Resultado da Sprint
+
+- **Sprint Goal atingido?** **Parcialmente atingido.** As funcionalidades solicitadas pela cliente já estão na `main`:
+  - Publicação de avisos pela coordenação com validação, estado reativo (`Loading`, `Success`, `Error`), mensagem explícita em caso de falha preservando os dados digitados e atualização imediata na Dashboard (`publish_notice_dialog.dart`, `notice_controller.dart`, `notice_repository.dart`, `dashboard.dart`), coberta por `test/notice_publication_test.dart` (PRs `#11` e `#13`).
+  - Exclusão autônoma de avisos pela coordenação com ícone restrito a administradores, modal de confirmação e modo demonstração (`notice_tile.dart`, `notice_controller.dart`, `notice_repository.dart`, `demo_notice_data.dart`), coberta por `test/notice_deletion_test.dart` e `test/demo_notice_repository_test.dart` (PR `#12`).
+- **O que ficou de fora e por quê:**
+  - **TASK-03 (Item de Reuso GoF Strategy e `test/notice_repository_regression_test.dart`):** ainda não foi implementada/mergeada na `main`.
+  - **`flutter analyze`:** apresenta 1 aviso legado em `analysis_options.yaml:43` (`analysis_options_deprecated_plugins`).
+- **Link do vídeo:** *(Adicionar aqui o link não-listado do vídeo após a gravação.)*
